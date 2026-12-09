@@ -1,0 +1,82 @@
+#!/bin/bash
+source commande/su.sh
+source commande/exit.sh
+source commande/rconnect.sh
+source commande/rusers.sh
+source commande/who.sh
+source commande/rhost.sh
+if [ "$1" = "-connect" ]; then
+        if [ "$#" -eq 3 ]; then
+                machine="$2"
+                utilisateur="$3"
+                # 1. Vérifie que la machine existe.
+                if grep -Fxq -- "$machine" donnees/machines.txt; then
+                        # 2. Vérifie que l'utilisateur existe.
+                        if grep -Fxq -- "$utilisateur" donnees/utilisateurs.txt; then	 
+                                # 3. Vérifie son autorisation sur cette machine.
+                                if grep -Fxq -- "$utilisateur|$machine" donnees/autorisations.txt; then
+                                       	 read -r -s -p "Mot de passe:" mot_de_passe
+					 echo
+					 empreinte_attendue=$(awk -F '|' -v nom="$utilisateur" '$1 == nom {print $2; exit}' donnees/mots_de_passe.txt)
+					 empreinte_saisie=$(printf '%s' "$mot_de_passe" | sha256sum | cut -d ' ' -f 1)
+					 if [ -z "$empreinte_attendue" ] || [ "$empreinte_saisie" != "$empreinte_attendue" ]; then
+    						echo "Mauvais mot de passe" >&2
+    						exit 1
+					fi
+					 echo "Accès autorisé pour $utilisateur sur $machine"
+					 date_connexion=$(date '+%Y-%m-%d')
+					 heure_connexion=$(date '+%H:%M:%S')
+					 pid=$$
+					 numero_connexion=1
+					 id_session="${pid}_${numero_connexion}"
+					 echo "$id_session|$pid|$utilisateur|$machine|active|$date_connexion|$heure_connexion" >> donnees/sessions.txt
+					 declare -a pile_connexions=()
+					 while true;
+					 do
+						 read -r -p "$utilisateur@$machine >" commande arguments
+							if [ "$commande" = "exit" ];then
+								quitter_machine
+							elif [ "$commande" = "rhost" ];then
+								rhost
+							elif [ "$commande" = "who" ];then
+								who
+							elif [ "$commande" = "rusers" ];then
+								rusers
+							elif [ "$commande" = "rconnect" ];then
+								rconnect "$arguments"
+							elif [ "$commande" = "su" ]; then
+    								changer_utilisateur "$arguments"
+							else 
+								echo "Commande inconnue : $commande" >&2
+							fi
+                                	 done
+					 echo "Déconnexion de $machine">&2 
+				else
+                                        echo "Accès refusé pour $utilisateur sur $machine" >&2
+                                        exit 1
+                                fi
+                        else
+                                echo "Utilisateur inconnu : $utilisateur" >&2
+                                exit 1
+                        fi
+                else
+                        echo "Machine inconnue : $machine" >&2
+                        exit 1
+                fi
+        else
+                echo "Usage : bash rvsh -connect nom_machine nom_utilisateur" >&2
+                exit 1
+        fi
+
+elif [ "$1" = "-admin" ]; then
+        if [ "$#" -eq 1 ]; then
+                echo "Mode administrateur"
+        else
+                echo "Usage : bash rvsh -admin" >&2
+                exit 1
+        fi
+
+else
+        echo "Mode inconnu" >&2
+        exit 1
+fi
