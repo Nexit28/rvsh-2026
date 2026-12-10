@@ -1,4 +1,8 @@
 #!/bin/bash
+source commande/write.sh
+source commande/lire_message.sh
+source commande/finger.sh
+source commande/passwd.sh
 source commande/su.sh
 source commande/exit.sh
 source commande/rconnect.sh
@@ -33,6 +37,7 @@ if [ "$1" = "-connect" ]; then
 					 declare -a pile_connexions=()
 					 while true;
 					 do
+						 lire_messages
 						 read -r -p "$utilisateur@$machine >" commande arguments
 							if [ "$commande" = "exit" ];then
 								quitter_machine
@@ -46,6 +51,12 @@ if [ "$1" = "-connect" ]; then
 								rconnect "$arguments"
 							elif [ "$commande" = "su" ]; then
     								changer_utilisateur "$arguments"
+							elif [ "$commande" = "passwd" ]; then
+    								changer_mot_de_passe
+							elif [ "$commande" = "finger" ]; then
+    								afficher_informations "$arguments"
+							elif [ "$commande" = "write" ]; then
+    								envoyer_message "$arguments"
 							else 
 								echo "Commande inconnue : $commande" >&2
 							fi
