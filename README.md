@@ -1,7 +1,6 @@
 # rvsh Réseau virtuel de machines
 
-Projet LO14 de l’Université de technologie de Troyes, réalisé par **Farid Megherat** et **Camyl Khebache**. `rvsh` est un programme Bash qui simule un réseau de machines dans un même environnement Linux. Farid développe le mode `connect` et Camyl le mode `admin`.
-
+Projet LO14 de l’Université de technologie de Troyes. `rvsh` est un programme Bash qui simule un réseau de machines dans un même environnement Linux. 
 ## Démarrer sur Ubuntu
 
 Le programme utilise Bash, `awk`, les outils GNU comme `sed` et `sha256sum`, ainsi que `flock` pour la messagerie. Lance les commandes depuis la racine du projet.
