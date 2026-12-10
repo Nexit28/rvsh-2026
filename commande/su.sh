@@ -26,12 +26,14 @@ changer_utilisateur() {
         return 1
     fi
 
-    # Demander et vérifier le mot de passe.
-    read -s -p "Mot de passe : " mot_de_passe
+    read -r -s -p "Mot de passe : " mot_de_passe || return 1
     echo
-    if [ "$mot_de_passe" != "$mot_de_passe_attendu" ]; then
-        echo "Mauvais mot de passe" >&2
-        return 1
+    empreinte_attendue=$(awk -F '|' -v nom="$nouvelle_utilisateur" '$1 == nom {print $2; exit}' donnees/mots_de_passe.txt)
+    empreinte_saisie=$(printf '%s' "$mot_de_passe" | sha256sum | cut -d ' ' -f 1)
+
+    if [ -z "$empreinte_attendue" ] || [ "$empreinte_saisie" != "$empreinte_attendue" ]; then
+    	echo "Mauvais mot de passe" >&2
+    	return 1
     fi
 
     # Préparer le nom pour que sed l'écrive tel quel.
