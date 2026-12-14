@@ -2,6 +2,12 @@
 
 changer_mot_de_passe() {
 
+    # root n'a pas de ligne dans mots_de_passe.txt : son empreinte est dans admin.txt.
+    if [ "$utilisateur" = "root" ]; then
+        changer_mot_de_passe_admin
+        return
+    fi
+
     read -r -s -p "Mot de passe actuel : " mot_de_passe_actuel || return 1
     echo
 
