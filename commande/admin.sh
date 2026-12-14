@@ -42,7 +42,7 @@ nettoyer_sessions_orphelines() {
 
 # Retirer toutes les connexions de ce processus quand rvsh s'arrête.
 nettoyer_connexions_admin() {
-    [ -n "$pid" ] && sed -i "/^[^|]*|${pid}|/d" donnees/sessions.txt 2>/dev/null
+    nettoyer_connexions
 }
 
 # Créer les fichiers manquants, hostroot et root, puis enregistrer l'empreinte
@@ -137,6 +137,7 @@ demarrer_admin() {
     heure_connexion=$(date '+%H:%M:%S')
     pile_connexions=()
     echo "$id_session|$pid|$utilisateur|$machine|active|$date_connexion|$heure_connexion" >> donnees/sessions.txt
+    trap 'exit 130' INT TERM HUP
     trap nettoyer_connexions_admin EXIT
     echo "Accès autorisé pour $utilisateur sur $machine"
     boucle_admin
