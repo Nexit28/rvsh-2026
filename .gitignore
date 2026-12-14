@@ -1,0 +1,9 @@
+# Données locales de chaque copie du projet : ne pas versionner.
+/donnees/mots_de_passe.txt
+/donnees/admin.txt
+/donnees/sessions.txt
+/donnees/messages.txt
+/donnees/.lock
+/donnees/.admin.*
+/donnees/.messages.*
+/donnees/.mots_de_passe.*
