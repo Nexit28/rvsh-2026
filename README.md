@@ -21,7 +21,7 @@ Deux machines et deux comptes sont fournis pour les essais. Farid peut accéder 
 ```bash
 touch donnees/sessions.txt
 printf '%s\n' '/donnees/mots_de_passe.txt' '/donnees/sessions.txt' \
-    '/donnees/messages.txt' '/donnees/.lock' >> .git/info/exclude
+    '/donnees/messages.txt' '/donnees/admin.txt' '/donnees/.lock' >> .git/info/exclude
 ```
 
 Choisis ensuite un mot de passe de test différent pour chaque compte. Le bloc suivant demande les deux mots de passe sans les afficher et enregistre uniquement leurs empreintes SHA-256. Si le fichier de mots de passe existe déjà, utilise les identifiants de test que tu as définis dans cette copie.
@@ -76,6 +76,27 @@ Le prompt `farid@hostroot >` indique le compte et la machine en cours.
 | `write mohamed@machine2 Salut Mohamed` | Enregistre le message pour chaque session de Mohamed sur `machine2`. Le destinataire le voit avant son prochain prompt. |
 | `exit` | Ferme la connexion courante. Si une connexion précédente existe, le programme y revient. Sinon, il quitte `rvsh`. |
 
+## Mode administrateur
+
+Le mode admin se lance avec `bash rvsh -admin`. Au premier lancement, si `donnees/admin.txt` est vide, le programme initialise le réseau : il demande un mot de passe root deux fois, crée les fichiers de données, la machine `hostroot` et le compte réservé `root`. Seule l’empreinte SHA-256 est enregistrée dans `donnees/admin.txt`. Aux lancements suivants, le programme demande ce mot de passe.
+
+Le prompt est `root@hostroot >`. Root a accès à toutes les machines, mais `rvsh -connect` refuse le compte `root`. Les commandes d’administration sont réservées à root : après un `su` vers un autre compte, elles sont refusées.
+
+| Commande | Fonction |
+| --- | --- |
+| `host add machine3` | Ajoute une machine au réseau. |
+| `host del machine3` | Supprime une machine et ses autorisations. Refusé si une session y est ouverte. `hostroot` ne peut pas être supprimée. |
+| `user add alice machine2 machine3` | Crée un compte, demande son mot de passe deux fois et lui donne accès aux machines indiquées. |
+| `user del alice` | Supprime un compte, ses droits, sa fiche et ses messages. Refusé s’il est connecté. |
+| `user allow alice machine3` | Autorise un compte à se connecter à une ou plusieurs machines. |
+| `user deny alice machine3` | Retire l’accès d’un compte à une ou plusieurs machines. |
+| `user passwd alice` | Change le mot de passe d’un compte. |
+| `afinger alice Texte` | Renseigne la fiche affichée par `finger alice`. |
+| `wall Message` | Envoie un message à toutes les sessions ouvertes. |
+| `wall -n Message` | Comme `wall`, et garde le message en attente pour les comptes sans session. Il est remis à leur prochaine connexion. |
+
+Les commandes du mode `connect` (`rhost`, `who`, `rusers`, `rconnect`, `su`, `passwd`, `finger`, `write`, `exit`) restent utilisables. Pour root, `passwd` change le mot de passe administrateur.
+
 ## Vérifier la messagerie avec deux terminaux
 
 1. Dans le premier terminal, depuis la racine du projet, lance `bash rvsh -connect hostroot farid`.
@@ -90,14 +111,15 @@ Tu peux aussi ouvrir une deuxième session de Mohamed sur `machine2`. Chaque ses
 | Emplacement | Contenu |
 | --- | --- |
 | `rvsh` | Point d’entrée et boucle qui interprète les commandes. |
-| `commande/` | Fonctions Bash du mode `connect` et lecture des messages. |
+| `commande/` | Fonctions Bash du mode `connect`, lecture des messages et commandes du mode `admin` (`admin.sh`, `host.sh`, `user.sh`, `wall.sh`, `afinger.sh`). |
 | `donnees/machines.txt`, `donnees/utilisateurs.txt`, `donnees/autorisations.txt` | Machines, comptes et droits d’accès utilisés pour les essais. |
 | `donnees/informations_personnelles.txt` | Fiches d’exemple lues par `finger`. |
 | `donnees/mots_de_passe.txt` et `donnees/sessions.txt` | Empreintes et sessions propres à la copie locale. |
+| `donnees/admin.txt` | Empreinte du mot de passe root, propre à la copie locale. |
 | `donnees/messages.txt` et `donnees/.lock` | Messages locaux et verrou utilisé pendant la lecture et l’écriture. |
 
-Utilisez des mots de passe réservés aux essais. Les fichiers d’empreintes, de sessions, de messages et de verrou restent locaux.
+Utilisez des mots de passe réservés aux essais. Les fichiers d’empreintes (dont `admin.txt`), de sessions, de messages et de verrou restent locaux.
 
 ## Avancement de l’intégration
 
-Les commandes du mode `connect` ci-dessus sont disponibles dans cette version. Les essais ont couvert le retour entre deux machines, le changement de compte, la modification du mot de passe et la remise des messages dans plusieurs sessions. L’intégration du mode `admin` de Camyl est la prochaine étape. Dans cette version, `rvsh -admin` affiche un message d’accueil.
+Les commandes des modes `connect` et `admin` ci-dessus sont disponibles dans cette version. Les essais ont couvert le retour entre deux machines, le changement de compte, la modification du mot de passe et la remise des messages dans plusieurs sessions. Pour le mode `admin`, les essais ont couvert l’initialisation, la gestion des machines et des comptes, `wall`, `afinger` et des ajouts simultanés.
