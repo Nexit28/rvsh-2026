@@ -9,6 +9,11 @@ source commande/rconnect.sh
 source commande/rusers.sh
 source commande/who.sh
 source commande/rhost.sh
+source commande/admin.sh
+source commande/host.sh
+source commande/user.sh
+source commande/wall.sh
+source commande/afinger.sh
 if [ "$1" = "-connect" ]; then
         if [ "$#" -eq 3 ]; then
                 machine="$2"
@@ -81,7 +86,7 @@ if [ "$1" = "-connect" ]; then
 
 elif [ "$1" = "-admin" ]; then
         if [ "$#" -eq 1 ]; then
-                echo "Mode administrateur"
+                demarrer_admin
         else
                 echo "Usage : bash rvsh -admin" >&2
                 exit 1
