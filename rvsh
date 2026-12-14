@@ -38,12 +38,16 @@ if [ "$1" = "-connect" ]; then
 					 pid=$$
 					 numero_connexion=1
 					 id_session="${pid}_${numero_connexion}"
-					 echo "$id_session|$pid|$utilisateur|$machine|active|$date_connexion|$heure_connexion" >> donnees/sessions.txt
+					 { flock -x 9; echo "$id_session|$pid|$utilisateur|$machine|active|$date_connexion|$heure_connexion" >> donnees/sessions.txt; } 9>> donnees/.lock
+					 # Nettoie les sessions de ce processus à la sortie (exit, Ctrl+D, Ctrl+C, fermeture du terminal).
+					 trap 'exit 130' INT TERM HUP
+					 trap nettoyer_connexions EXIT
 					 declare -a pile_connexions=()
 					 while true;
 					 do
 						 lire_messages
-						 read -r -p "$utilisateur@$machine >" commande arguments
+						 # Ctrl+D (fin de saisie) équivaut à exit.
+						 read -r -p "$utilisateur@$machine >" commande arguments || { echo; commande="exit"; }
 							if [ "$commande" = "exit" ];then
 								quitter_machine
 							elif [ "$commande" = "rhost" ];then
