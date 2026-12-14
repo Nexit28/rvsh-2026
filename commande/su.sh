@@ -40,7 +40,7 @@ changer_utilisateur() {
     nom_sed=$(printf '%s' "$nouvelle_utilisateur" | sed 's/[\\&/]/\\&/g')
 
     # Modifier le troisième champ de la session courante.
-    sed -i "/^${id_session}|/s/[^|][^|]*/$nom_sed/3" donnees/sessions.txt || return 1
+    { flock -x 9 && sed -i "/^${id_session}|/s/[^|][^|]*/$nom_sed/3" donnees/sessions.txt; } 9>> donnees/.lock || return 1
     
     # Mettre à jour le nom affiché dans le prompt.
     utilisateur="$nouvelle_utilisateur"
