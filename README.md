@@ -10,46 +10,44 @@ git clone https://github.com/Nexit28/rvsh-2026.git
 cd rvsh-2026
 ```
 
-Le dépôt est privé. Il faut avoir accepté l’invitation GitHub pour pouvoir le cloner. Si le projet est déjà cloné, ouvre son dossier et utilise `git pull` pour le mettre à jour.
+Le dépôt est public. Si le projet est déjà cloné, ouvre son dossier et utilise `git pull` pour le mettre à jour.
 
 ### Préparer les comptes de test
 
 Deux machines et deux comptes sont fournis pour les essais. Farid peut accéder à `hostroot` et `machine2`. Mohamed peut accéder à `machine2`.
 
-À exécuter une fois par copie du projet. Ce bloc crée un fichier de sessions et configure les exclusions locales de Git pour les données d’exécution.
+À exécuter une fois par copie du projet. Ce bloc crée le fichier de sessions. Le fichier `.gitignore` du dépôt exclut déjà les données locales (empreintes, sessions, messages et verrou).
 
 ```bash
 touch donnees/sessions.txt
-printf '%s\n' '/donnees/mots_de_passe.txt' '/donnees/sessions.txt' \
-    '/donnees/messages.txt' '/donnees/admin.txt' '/donnees/.lock' >> .git/info/exclude
 ```
 
-Choisis ensuite un mot de passe de test différent pour chaque compte. Le bloc suivant demande les deux mots de passe sans les afficher et enregistre uniquement leurs empreintes SHA-256. Si le fichier de mots de passe existe déjà, utilise les identifiants de test que tu as définis dans cette copie.
+Choisis ensuite un mot de passe de test pour chaque compte. Le bloc suivant ne demande que les mots de passe manquants, sans les afficher, et ajoute leurs empreintes SHA-256. Les comptes déjà configurés ne sont jamais modifiés. Le bloc fonctionne aussi si `rvsh -admin` a déjà créé un fichier de mots de passe vide.
 
 ```bash
-if [ ! -e donnees/mots_de_passe.txt ]; then
-    (
-        set -e -o pipefail -o noclobber
-        umask 077
-        lignes=()
+(
+    set -e -o pipefail
+    umask 077
+    touch donnees/mots_de_passe.txt
 
-        for compte in farid mohamed
-        do
-            read -r -s -p "Mot de passe de test pour $compte : " mot_de_passe
-            printf '\n'
+    for compte in farid mohamed
+    do
+        if grep -q -- "^$compte|" donnees/mots_de_passe.txt; then
+            continue
+        fi
 
-            if [ -z "$mot_de_passe" ]; then
-                echo "Choisis un mot de passe non vide." >&2
-                exit 1
-            fi
+        read -r -s -p "Mot de passe de test pour $compte : " mot_de_passe
+        printf '\n'
 
-            empreinte=$(printf '%s' "$mot_de_passe" | sha256sum | cut -d ' ' -f 1)
-            lignes+=("$compte|$empreinte")
-        done
+        if [ -z "$mot_de_passe" ]; then
+            echo "Choisis un mot de passe non vide." >&2
+            exit 1
+        fi
 
-        printf '%s\n' "${lignes[@]}" > donnees/mots_de_passe.txt
-    )
-fi
+        empreinte=$(printf '%s' "$mot_de_passe" | sha256sum | cut -d ' ' -f 1)
+        printf '%s|%s\n' "$compte" "$empreinte" >> donnees/mots_de_passe.txt
+    done
+)
 ```
 
 Connecte-toi ensuite avec le mot de passe de Farid.
@@ -74,7 +72,7 @@ Le prompt `farid@hostroot >` indique le compte et la machine en cours.
 | `passwd` | Change le mot de passe du compte connecté. Le programme demande l’ancien mot de passe puis deux fois le nouveau. |
 | `finger` ou `finger mohamed` | Affiche la fiche du compte courant ou celle du compte indiqué. |
 | `write mohamed@machine2 Salut Mohamed` | Enregistre le message pour chaque session de Mohamed sur `machine2`. Le destinataire le voit avant son prochain prompt. |
-| `exit` | Ferme la connexion courante. Si une connexion précédente existe, le programme y revient. Sinon, il quitte `rvsh`. |
+| `exit` | Ferme la connexion courante (Ctrl+D a le même effet). Si une connexion précédente existe, le programme y revient. Sinon, il quitte `rvsh`. |
 
 ## Mode administrateur
 
@@ -118,7 +116,7 @@ Tu peux aussi ouvrir une deuxième session de Mohamed sur `machine2`. Chaque ses
 | `donnees/admin.txt` | Empreinte du mot de passe root, propre à la copie locale. |
 | `donnees/messages.txt` et `donnees/.lock` | Messages locaux et verrou utilisé pendant la lecture et l’écriture. |
 
-Utilisez des mots de passe réservés aux essais. Les fichiers d’empreintes (dont `admin.txt`), de sessions, de messages et de verrou restent locaux.
+Utilisez des mots de passe réservés aux essais. Les fichiers d’empreintes (dont `admin.txt`), de sessions, de messages et de verrou restent locaux : `.gitignore` les exclut du dépôt.
 
 ## Avancement de l’intégration
 
