@@ -136,7 +136,7 @@ demarrer_admin() {
     date_connexion=$(date '+%Y-%m-%d')
     heure_connexion=$(date '+%H:%M:%S')
     pile_connexions=()
-    echo "$id_session|$pid|$utilisateur|$machine|active|$date_connexion|$heure_connexion" >> donnees/sessions.txt
+    { flock -x 9; echo "$id_session|$pid|$utilisateur|$machine|active|$date_connexion|$heure_connexion" >> donnees/sessions.txt; } 9>> donnees/.lock
     trap 'exit 130' INT TERM HUP
     trap nettoyer_connexions_admin EXIT
     echo "Accès autorisé pour $utilisateur sur $machine"
