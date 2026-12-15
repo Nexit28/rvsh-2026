@@ -136,7 +136,13 @@ demarrer_admin() {
     date_connexion=$(date '+%Y-%m-%d')
     heure_connexion=$(date '+%H:%M:%S')
     pile_connexions=()
-    { flock -x 9; echo "$id_session|$pid|$utilisateur|$machine|active|$date_connexion|$heure_connexion" >> donnees/sessions.txt; } 9>> donnees/.lock
+    if ! {
+        flock -x 9 &&
+            printf '%s\n' "$id_session|$pid|$utilisateur|$machine|active|$date_connexion|$heure_connexion" >> donnees/sessions.txt
+    } 9>> donnees/.lock; then
+        echo "Impossible d’enregistrer la session administrateur." >&2
+        exit 1
+    fi
     trap 'exit 130' INT TERM HUP
     trap nettoyer_connexions_admin EXIT
     echo "Accès autorisé pour $utilisateur sur $machine"
