@@ -7,3 +7,6 @@
 /donnees/.admin.*
 /donnees/.messages.*
 /donnees/.mots_de_passe.*
+/donnees/.machines.*
+/donnees/.autorisations.*
+/donnees/.user.*
