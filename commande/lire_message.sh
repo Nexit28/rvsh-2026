@@ -12,7 +12,7 @@ lire_messages() {
     if ! messages_a_afficher=$(awk -F '|' -v OFS='|' \
         -v session="$id_session" -v nom="$utilisateur" -v cible="$machine" \
         -v sortie="$temporaire" '
-        $2 == nom && $6 == "nonremis" && (($4 == session && $3 == cible) || $4 == "ATTENTE") {
+	$2 == nom && $6 == "nonremis" && (($4 == session && $3 == cible) || $4 == "ATTENTE") {
             texte = $7
 	    # Reconstituer le message qui contient des barres |.
             for (i = 8; i <= NF; i++) {
