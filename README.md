@@ -6,7 +6,7 @@ Projet LO14 de l’Université de technologie de Troyes. `rvsh` est un programme
 Le programme utilise Bash, `awk`, les outils GNU comme `sed` et `sha256sum`, ainsi que `flock` pour la messagerie. Lance les commandes depuis la racine du projet.
 
 ```bash
-git clone https://github.com/Nexit28/rvsh-2026.git
+git clone --branch version-farid-vm https://github.com/Nexit28/rvsh-2026.git
 cd rvsh-2026
 ```
 
@@ -22,7 +22,7 @@ Deux machines et deux comptes sont fournis pour les essais. Farid peut accéder 
 touch donnees/sessions.txt
 ```
 
-Choisis ensuite un mot de passe de test pour chaque compte. Le bloc suivant ne demande que les mots de passe manquants, sans les afficher, et ajoute leurs empreintes SHA-256. Les comptes déjà configurés ne sont jamais modifiés. Le bloc fonctionne aussi si `rvsh -admin` a déjà créé un fichier de mots de passe vide.
+Choisis un mot de passe de test pour chaque compte. Le bloc suivant demande seulement les mots de passe manquants et enregistre leurs empreintes.
 
 ```bash
 (
@@ -76,14 +76,28 @@ Le prompt `farid@hostroot >` indique le compte et la machine en cours.
 
 ## Mode administrateur
 
-Le mode admin se lance avec `bash rvsh -admin`. Au premier lancement, si `donnees/admin.txt` est vide, le programme initialise le réseau : il demande un mot de passe root deux fois, crée les fichiers de données, la machine `hostroot` et le compte réservé `root`. Seule l’empreinte SHA-256 est enregistrée dans `donnees/admin.txt`. Aux lancements suivants, le programme demande ce mot de passe.
+Avant le premier lancement, prépare le mot de passe du compte administrateur virtuel. Cette commande masque la saisie et crée donnees/admin.txt avec son empreinte si le fichier est absent.
+
+```bash
+if [ ! -e donnees/admin.txt ]; then
+    (
+        set -e -o pipefail -o noclobber
+        umask 077
+        read -r -s -p 'Mot de passe admin de test : ' mot_de_passe
+        printf '\n'
+        [ -n "$mot_de_passe" ] || exit 1
+        printf '%s' "$mot_de_passe" | sha256sum | cut -d ' ' -f 1 > donnees/admin.txt
+    )
+fi
+bash rvsh -admin
+```
 
 Le prompt est `root@hostroot >`. Root a accès à toutes les machines, mais `rvsh -connect` refuse le compte `root`. Les commandes d’administration sont réservées à root : après un `su` vers un autre compte, elles sont refusées.
 
 | Commande | Fonction |
 | --- | --- |
 | `host add machine3` | Ajoute une machine au réseau. |
-| `host del machine3` | Supprime une machine et ses autorisations. Refusé si une session y est ouverte. `hostroot` ne peut pas être supprimée. |
+| `host del machine3` | Supprime une machine et ses autorisations. `hostroot` ne peut pas être supprimée. |
 | `user add alice machine2 machine3` | Crée un compte, demande son mot de passe deux fois et lui donne accès aux machines indiquées. |
 | `user del alice` | Supprime un compte, ses droits, sa fiche et ses messages. Refusé s’il est connecté. |
 | `user allow alice machine3` | Autorise un compte à se connecter à une ou plusieurs machines. |
@@ -109,7 +123,7 @@ Tu peux aussi ouvrir une deuxième session de Mohamed sur `machine2`. Chaque ses
 | Emplacement | Contenu |
 | --- | --- |
 | `rvsh` | Point d’entrée et boucle qui interprète les commandes. |
-| `commande/` | Fonctions Bash du mode `connect`, lecture des messages et commandes du mode `admin` (`admin.sh`, `host.sh`, `user.sh`, `wall.sh`, `afinger.sh`). |
+| `commande/` | Fonctions Bash du mode `connect`, lecture des messages et commandes du mode `admin` (`host.sh`, `user.sh`, `wall.sh`, `afinger.sh`). |
 | `donnees/machines.txt`, `donnees/utilisateurs.txt`, `donnees/autorisations.txt` | Machines, comptes et droits d’accès utilisés pour les essais. |
 | `donnees/informations_personnelles.txt` | Fiches d’exemple lues par `finger`. |
 | `donnees/mots_de_passe.txt` et `donnees/sessions.txt` | Empreintes et sessions propres à la copie locale. |
@@ -120,4 +134,4 @@ Utilisez des mots de passe réservés aux essais. Les fichiers d’empreintes (d
 
 ## Avancement de l’intégration
 
-Les commandes des modes `connect` et `admin` ci-dessus sont disponibles dans cette version. Les essais ont couvert le retour entre deux machines, le changement de compte, la modification du mot de passe et la remise des messages dans plusieurs sessions. Pour le mode `admin`, les essais ont couvert l’initialisation, la gestion des machines et des comptes, `wall`, `afinger` et des ajouts simultanés.
+Cette branche reprend la version développée et testée sur la VM de Farid. Les essais ont couvert la gestion des machines et des comptes, la modification des accès, les changements de mot de passe, les retours entre machines et la livraison de messages.

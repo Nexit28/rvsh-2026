@@ -1,4 +1,8 @@
 #!/bin/bash
+source commande/wall.sh
+source commande/afinger.sh
+source commande/user.sh
+source commande/host.sh
 source commande/write.sh
 source commande/lire_message.sh
 source commande/finger.sh
@@ -9,11 +13,6 @@ source commande/rconnect.sh
 source commande/rusers.sh
 source commande/who.sh
 source commande/rhost.sh
-source commande/admin.sh
-source commande/host.sh
-source commande/user.sh
-source commande/wall.sh
-source commande/afinger.sh
 if [ "$1" = "-connect" ]; then
         if [ "$#" -eq 3 ]; then
                 machine="$2"
@@ -36,18 +35,16 @@ if [ "$1" = "-connect" ]; then
 					 date_connexion=$(date '+%Y-%m-%d')
 					 heure_connexion=$(date '+%H:%M:%S')
 					 pid=$$
+					 trap nettoyer_connexions EXIT
+					 trap 'exit 130' INT
 					 numero_connexion=1
 					 id_session="${pid}_${numero_connexion}"
-					 { flock -x 9; echo "$id_session|$pid|$utilisateur|$machine|active|$date_connexion|$heure_connexion" >> donnees/sessions.txt; } 9>> donnees/.lock
-					 # Nettoie les sessions de ce processus à la sortie (exit, Ctrl+D, Ctrl+C, fermeture du terminal).
-					 trap 'exit 130' INT TERM HUP
-					 trap nettoyer_connexions EXIT
+					 echo "$id_session|$pid|$utilisateur|$machine|active|$date_connexion|$heure_connexion" >> donnees/sessions.txt
 					 declare -a pile_connexions=()
 					 while true;
 					 do
 						 lire_messages
-						 # Ctrl+D (fin de saisie) équivaut à exit.
-						 read -r -p "$utilisateur@$machine >" commande arguments || { echo; commande="exit"; }
+						 read -r -p "$utilisateur@$machine >" commande arguments || commande="exit"
 							if [ "$commande" = "exit" ];then
 								quitter_machine
 							elif [ "$commande" = "rhost" ];then
@@ -90,7 +87,77 @@ if [ "$1" = "-connect" ]; then
 
 elif [ "$1" = "-admin" ]; then
         if [ "$#" -eq 1 ]; then
-                demarrer_admin
+		read -r -s -p "Mot de passe administrateur: " mot_de_passe_admin
+		echo
+		empreinte_attendue=$(cat donnees/admin.txt)
+		empreinte_saisie=$(printf '%s' "$mot_de_passe_admin" | sha256sum | cut -d ' ' -f 1)
+		if [ -n "$empreinte_attendue" ] && [ "$empreinte_saisie" = "$empreinte_attendue" ]; then
+			echo "Accès autorisé"
+			utilisateur="root"
+			machine="hostroot"
+			pid=$$
+			numero_connexion=1
+			id_session="${pid}_${numero_connexion}"
+			date_connexion=$(date '+%Y-%m-%d')
+			heure_connexion=$(date '+%H:%M:%S')
+			trap nettoyer_connexions EXIT
+			trap 'exit 130' INT
+			if ! {
+   				 flock -x 9 &&
+        			 printf '%s\n' "$id_session|$pid|$utilisateur|$machine|active|$date_connexion|$heure_connexion" >> donnees/sessions.txt
+				 } 9>> donnees/.lock; then
+    				 echo "Impossible d'enregistrer la session administrateur" >&2
+    		  		 exit 1
+			fi
+			declare -a pile_connexions=()
+			while true
+			do
+				 lire_messages
+				 read -r -p "$utilisateur@$machine > " commande arguments || commande="exit"
+				if [ "$utilisateur" != "root" ]; then
+    					case "$commande" in
+        					host|user|afinger|wall)
+            					echo "Commande réservée à root : $commande" >&2
+            					continue
+            					;;
+    					esac
+				fi
+				if [ "$commande" = "exit" ];then
+					quitter_machine
+				elif [ "$commande" = "rhost" ];then
+                                	rhost
+				elif [ "$commande" = "host" ]; then
+					 gerer_machine "$arguments"
+				elif [ "$commande" = "user" ];then
+					gerer_utilisateur "$arguments"
+				elif [ "$commande" = "afinger" ];then
+					renseigner_informations "$arguments"
+				elif [ "$commande" = "wall" ];then
+                                        diffuser_message "$arguments"
+				elif [ "$commande" = "who" ];then
+					who
+				elif [ "$commande" = "rusers" ];then
+                                        rusers
+				elif [ "$commande" = "finger" ]; then
+    					afficher_informations "$arguments"
+				elif [ "$commande" = "write" ]; then
+    					envoyer_message "$arguments"
+				elif [ "$commande" = "su" ]; then
+    					changer_utilisateur "$arguments"
+						elif [ "$commande" = "rconnect" ]; then
+    					rconnect "$arguments"
+				elif [ "$commande" = "passwd" ]; then
+    					if [ "$utilisateur" = "root" ]; then
+						changer_mot_de_passe_admin
+    					else
+        					changer_mot_de_passe
+    					fi
+				fi
+			done
+		else 
+			echo "Mot de passe incorrect" >&2 
+			exit 1
+		fi
         else
                 echo "Usage : bash rvsh -admin" >&2
                 exit 1

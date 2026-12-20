@@ -1,236 +1,139 @@
 #!/bin/bash
 
-# user add nom [machine...]   : créer un compte, avec ses droits d'accès.
-# user del nom                : supprimer un compte.
-# user allow nom machine...   : ajouter des droits d'accès.
-# user deny nom machine...    : retirer des droits d'accès.
-# user passwd nom             : fixer le mot de passe d'un compte.
+modifier_fichier_user() {
+    local fichier="$1" champ="$2" valeur="$3" ajout="${4-}"
+    local source="$fichier" temporaire
+
+    [ -e "$fichier" ] || source=/dev/null
+    temporaire=$(mktemp donnees/.user.XXXXXX) || return 1
+
+    # Garde les lignes dont le champ est différent de la valeur à retirer.
+    if VALEUR_USER="$valeur" awk -F '|' -v champ="$champ" \
+        '($champ "") != (ENVIRON["VALEUR_USER"] "")' "$source" > "$temporaire" &&
+        { [ -z "$ajout" ] || printf '%s\n' "$ajout" >> "$temporaire"; } &&
+        mv -- "$temporaire" "$fichier"; then
+        return 0
+    fi
+
+    rm -f -- "$temporaire"
+    return 1
+}
+
 gerer_utilisateur() {
-    local action nom reste
+    local action nom reste cible droit mot confirmation empreinte
+    local -a machines
+    local comptes=donnees/utilisateurs.txt
+    local droits=donnees/autorisations.txt
+    local mots=donnees/mots_de_passe.txt
+    local usage="Usage : user {add|allow|deny|passwd|del} nom [machine...]"
+
     read -r action nom reste <<< "$1"
+    read -r -a machines <<< "$reste"
+
+    if [[ ! "$nom" =~ ^[[:alnum:]_.-]+$ ]] || [ "$nom" = "root" ]; then
+        echo "Nom de compte invalide ou réservé" >&2
+        return 1
+    fi
 
     case "$action" in
-        add) creer_utilisateur "$nom" "$reste" ;;
-        del)
-            if [ -z "$nom" ] || [ -n "$reste" ]; then
-                echo "Usage : user del nom_utilisateur" >&2
-                return 1
-            fi
-            supprimer_utilisateur "$nom"
+        add) ;;
+        allow|deny)
+            [ -n "$reste" ] || { echo "$usage" >&2; return 1; }
             ;;
-        allow) modifier_droits ajouter "$nom" "$reste" ;;
-        deny) modifier_droits retirer "$nom" "$reste" ;;
-        passwd)
-            if [ -z "$nom" ] || [ -n "$reste" ]; then
-                echo "Usage : user passwd nom_utilisateur" >&2
-                return 1
-            fi
-            fixer_mot_de_passe "$nom"
+        passwd|del)
+            [ -z "$reste" ] || { echo "$usage" >&2; return 1; }
             ;;
         *)
-            echo "Usage : user add nom [machine...] | user del nom | user allow nom machine... | user deny nom machine... | user passwd nom" >&2
+            echo "$usage" >&2
             return 1
             ;;
     esac
-}
 
-# Vérifier que chaque nom de la liste est une machine existante.
-# À appeler quand le verrou est pris.
-machines_existent() {
-    local machine_demandee
-    for machine_demandee in $1
-    do
-        if ! grep -Fxq -- "$machine_demandee" donnees/machines.txt; then
-            echo "Machine inconnue : $machine_demandee" >&2
+    # Vérifie que le compte existe avant de demander un nouveau mot de passe.
+    if [ "$action" = "passwd" ] && ! grep -Fxq -- "$nom" "$comptes"; then
+        echo "Utilisateur inconnu : $nom" >&2
+        return 1
+    fi
+
+    # Demande un mot de passe pour add et passwd.
+    if [ "$action" = "add" ] || [ "$action" = "passwd" ]; then
+        read -r -s -p "Nouveau mot de passe : " mot || return 1
+        echo
+        read -r -s -p "Confirme le mot de passe : " confirmation || return 1
+        echo
+
+        if [ -z "$mot" ] || [ "$mot" != "$confirmation" ]; then
+            echo "Mot de passe vide ou confirmation différente" >&2
+            return 1
+        fi
+
+        empreinte=$(printf '%s' "$mot" | sha256sum | cut -d ' ' -f 1)
+        [ -n "$empreinte" ] || return 1
+    fi
+
+    flock -x 9 || return 1
+
+    # Vérifie à nouveau le compte une fois le verrou pris.
+    if [ "$action" = "add" ]; then
+        if grep -Fxq -- "$nom" "$comptes"; then
+            echo "$nom existe déjà" >&2
+            return 1
+        fi
+    elif ! grep -Fxq -- "$nom" "$comptes"; then
+        echo "Utilisateur inconnu : $nom" >&2
+        return 1
+    fi
+
+    for cible in "${machines[@]}"; do
+        if [[ "$cible" == *'|'* ]] || ! grep -Fxq -- "$cible" donnees/machines.txt; then
+            echo "Machine inconnue ou invalide : $cible" >&2
             return 1
         fi
     done
-}
 
-creer_utilisateur() {
-    local nom="$1" machines="$2" mot_de_passe_compte confirmation_compte machine_droit
-
-    if ! nom_valide "$nom"; then
-        echo "Usage : user add nom_utilisateur [machine...]" >&2
-        echo "Le nom ne contient que des lettres, chiffres, _ et -" >&2
-        return 1
-    fi
-    if [ "$nom" = "root" ]; then
-        echo "root est réservé à l'administrateur" >&2
-        return 1
-    fi
-    for machine_droit in $machines
-    do
-        if ! nom_valide "$machine_droit"; then
-            echo "Nom de machine invalide : $machine_droit" >&2
-            return 1
-        fi
-    done
-
-    # Contrôles rapides avant la saisie ; ils sont refaits sous verrou plus bas.
-    if grep -Fxq -- "$nom" donnees/utilisateurs.txt; then
-        echo "L'utilisateur $nom existe déjà" >&2
-        return 1
-    fi
-    machines_existent "$machines" || return 1
-
-    # La saisie se fait avant de prendre le verrou.
-    read -r -s -p "Mot de passe de $nom : " mot_de_passe_compte || return 1
-    echo
-    read -r -s -p "Confirme le mot de passe : " confirmation_compte || return 1
-    echo
-    if [ -z "$mot_de_passe_compte" ]; then
-        echo "Le mot de passe est vide" >&2
-        return 1
-    fi
-    if [ "$mot_de_passe_compte" != "$confirmation_compte" ]; then
-        echo "Les deux saisies sont différentes" >&2
-        return 1
-    fi
-
-    {
-        flock -x 9 || return 1
-
-        # Revérifier sous verrou : un autre terminal a pu modifier les fichiers.
-        if grep -Fxq -- "$nom" donnees/utilisateurs.txt; then
-            echo "L'utilisateur $nom existe déjà" >&2
-            return 1
-        fi
-        machines_existent "$machines" || return 1
-
-        echo "$nom" >> donnees/utilisateurs.txt || return 1
-        echo "$nom|$(calculer_empreinte "$mot_de_passe_compte")" >> donnees/mots_de_passe.txt || return 1
-        for machine_droit in $machines
-        do
-            if ! grep -Fxq -- "$nom|$machine_droit" donnees/autorisations.txt; then
-                echo "$nom|$machine_droit" >> donnees/autorisations.txt || return 1
+    case "$action" in
+        add|allow)
+            if [ "$action" = "add" ]; then
+                modifier_fichier_user "$mots" 1 "$nom" "$nom|$empreinte" || return 1
             fi
-        done
-        echo "Utilisateur $nom créé"
-    } 9>> donnees/.lock
-}
 
-supprimer_utilisateur() {
-    local nom="$1"
-
-    if [ "$nom" = "root" ]; then
-        echo "root ne peut pas être supprimé" >&2
-        return 1
-    fi
-
-    {
-        flock -x 9 || return 1
-
-        if ! grep -Fxq -- "$nom" donnees/utilisateurs.txt; then
-            echo "Utilisateur inconnu : $nom" >&2
-            return 1
-        fi
-
-        # Ne pas tenir compte des connexions dont le terminal a été fermé.
-        nettoyer_sessions_orphelines || return 1
-
-        # Refuser si le compte a une connexion, active ou suspendue.
-        if awk -F '|' -v u="$nom" '$3 == u { trouve = 1 } END { exit !trouve }' donnees/sessions.txt; then
-            echo "Suppression refusée : $nom est connecté" >&2
-            return 1
-        fi
-
-        # Retirer toutes les traces du compte, y compris ses messages en attente.
-        supprimer_lignes donnees/autorisations.txt 1 "$nom" || return 1
-        supprimer_lignes donnees/mots_de_passe.txt 1 "$nom" || return 1
-        supprimer_lignes donnees/informations_personnelles.txt 1 "$nom" || return 1
-        supprimer_lignes donnees/messages.txt 2 "$nom" || return 1
-        supprimer_lignes donnees/utilisateurs.txt 1 "$nom" || return 1
-        echo "Utilisateur $nom supprimé"
-    } 9>> donnees/.lock
-}
-
-modifier_droits() {
-    local action="$1" nom="$2" machines="$3" machine_droit temporaire
-
-    if [ -z "$nom" ] || [ -z "$machines" ]; then
-        echo "Usage : user allow nom_utilisateur machine... | user deny nom_utilisateur machine..." >&2
-        return 1
-    fi
-    if [ "$nom" = "root" ]; then
-        echo "root a déjà accès à toutes les machines" >&2
-        return 1
-    fi
-    for machine_droit in $machines
-    do
-        if ! nom_valide "$machine_droit"; then
-            echo "Nom de machine invalide : $machine_droit" >&2
-            return 1
-        fi
-    done
-
-    {
-        flock -x 9 || return 1
-
-        if ! grep -Fxq -- "$nom" donnees/utilisateurs.txt; then
-            echo "Utilisateur inconnu : $nom" >&2
-            return 1
-        fi
-        machines_existent "$machines" || return 1
-
-        for machine_droit in $machines
-        do
-            if [ "$action" = "ajouter" ]; then
-                if ! grep -Fxq -- "$nom|$machine_droit" donnees/autorisations.txt; then
-                    echo "$nom|$machine_droit" >> donnees/autorisations.txt || return 1
+            for cible in "${machines[@]}"; do
+                droit="$nom|$cible"
+                if ! grep -Fxq -- "$droit" "$droits"; then
+                    printf '%s\n' "$droit" >> "$droits" || return 1
                 fi
+            done
+
+            if [ "$action" = "add" ]; then
+                printf '%s\n' "$nom" >> "$comptes" || return 1
+                echo "Utilisateur $nom créé"
             else
-                temporaire=$(mktemp donnees/.admin.XXXXXX) || return 1
-                if awk -F '|' -v u="$nom" -v m="$machine_droit" '!($1 == u && $2 == m)' \
-                    donnees/autorisations.txt > "$temporaire" \
-                    && mv -- "$temporaire" donnees/autorisations.txt; then
-                    :
-                else
-                    rm -f -- "$temporaire"
-                    return 1
-                fi
+                echo "Droits ajoutés pour $nom"
             fi
-        done
-
-        if [ "$action" = "ajouter" ]; then
-            echo "Droits ajoutés pour $nom"
-        else
+            ;;
+        deny)
+            for cible in "${machines[@]}"; do
+                modifier_fichier_user "$droits" 0 "$nom|$cible" || return 1
+            done
             echo "Droits retirés pour $nom"
-        fi
-    } 9>> donnees/.lock
-}
+            ;;
+        passwd)
+            modifier_fichier_user "$mots" 1 "$nom" "$nom|$empreinte" || return 1
+            echo "Mot de passe de $nom modifié"
+            ;;
+        del)
+            if [ -f donnees/sessions.txt ] &&
+               cut -d '|' -f 3 donnees/sessions.txt | grep -Fxq -- "$nom"; then
+                echo "Suppression refusée : une session de $nom est enregistrée" >&2
+                return 1
+            fi
 
-fixer_mot_de_passe() {
-    local nom="$1" mot_de_passe_compte confirmation_compte
-
-    if [ "$nom" = "root" ]; then
-        echo "Le mot de passe de root se change avec passwd" >&2
-        return 1
-    fi
-
-    read -r -s -p "Nouveau mot de passe de $nom : " mot_de_passe_compte || return 1
-    echo
-    read -r -s -p "Confirme le mot de passe : " confirmation_compte || return 1
-    echo
-    if [ -z "$mot_de_passe_compte" ]; then
-        echo "Le mot de passe est vide" >&2
-        return 1
-    fi
-    if [ "$mot_de_passe_compte" != "$confirmation_compte" ]; then
-        echo "Les deux saisies sont différentes" >&2
-        return 1
-    fi
-
-    {
-        flock -x 9 || return 1
-
-        if ! grep -Fxq -- "$nom" donnees/utilisateurs.txt; then
-            echo "Utilisateur inconnu : $nom" >&2
-            return 1
-        fi
-
-        supprimer_lignes donnees/mots_de_passe.txt 1 "$nom" || return 1
-        echo "$nom|$(calculer_empreinte "$mot_de_passe_compte")" >> donnees/mots_de_passe.txt || return 1
-        echo "Mot de passe de $nom modifié"
-    } 9>> donnees/.lock
-}
+            modifier_fichier_user "$droits" 1 "$nom" || return 1
+            modifier_fichier_user "$mots" 1 "$nom" || return 1
+            modifier_fichier_user donnees/informations_personnelles.txt 1 "$nom" || return 1
+            modifier_fichier_user donnees/messages.txt 2 "$nom" || return 1
+            modifier_fichier_user "$comptes" 0 "$nom" || return 1
+            echo "Utilisateur $nom supprimé"
+            ;;
+    esac
+} 9>> donnees/.lock
