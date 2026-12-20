@@ -13,6 +13,7 @@ source commande/rconnect.sh
 source commande/rusers.sh
 source commande/who.sh
 source commande/rhost.sh
+source commande/initialiser_donnees.sh || exit 1
 if [ "$1" = "-connect" ]; then
         if [ "$#" -eq 3 ]; then
                 machine="$2"
@@ -23,6 +24,7 @@ if [ "$1" = "-connect" ]; then
                         if grep -Fxq -- "$utilisateur" donnees/utilisateurs.txt; then	 
                                 # 3. Vérifie son autorisation sur cette machine.
                                 if grep -Fxq -- "$utilisateur|$machine" donnees/autorisations.txt; then
+					 initialiser_donnees || exit 1
                                        	 read -r -s -p "Mot de passe:" mot_de_passe
 					 echo
 					 empreinte_attendue=$(awk -F '|' -v nom="$utilisateur" '$1 == nom {print $2; exit}' donnees/mots_de_passe.txt)
@@ -87,6 +89,7 @@ if [ "$1" = "-connect" ]; then
 
 elif [ "$1" = "-admin" ]; then
         if [ "$#" -eq 1 ]; then
+		initialiser_donnees || exit 1
 		read -r -s -p "Mot de passe administrateur: " mot_de_passe_admin
 		echo
 		empreinte_attendue=$(cat donnees/admin.txt)

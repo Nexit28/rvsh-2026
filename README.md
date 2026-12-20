@@ -16,41 +16,7 @@ Le dépôt est public. Si le projet est déjà cloné, ouvre son dossier et util
 
 Deux machines et deux comptes sont fournis pour les essais. Farid peut accéder à `hostroot` et `machine2`. Mohamed peut accéder à `machine2`.
 
-À exécuter une fois par copie du projet. Ce bloc crée le fichier de sessions. Le fichier `.gitignore` du dépôt exclut déjà les données locales (empreintes, sessions, messages et verrou).
-
-```bash
-touch donnees/sessions.txt
-```
-
-Choisis un mot de passe de test pour chaque compte. Le bloc suivant demande seulement les mots de passe manquants et enregistre leurs empreintes.
-
-```bash
-(
-    set -e -o pipefail
-    umask 077
-    touch donnees/mots_de_passe.txt
-
-    for compte in farid mohamed
-    do
-        if grep -q -- "^$compte|" donnees/mots_de_passe.txt; then
-            continue
-        fi
-
-        read -r -s -p "Mot de passe de test pour $compte : " mot_de_passe
-        printf '\n'
-
-        if [ -z "$mot_de_passe" ]; then
-            echo "Choisis un mot de passe non vide." >&2
-            exit 1
-        fi
-
-        empreinte=$(printf '%s' "$mot_de_passe" | sha256sum | cut -d ' ' -f 1)
-        printf '%s|%s\n' "$compte" "$empreinte" >> donnees/mots_de_passe.txt
-    done
-)
-```
-
-Connecte-toi ensuite avec le mot de passe de Farid.
+Lance `rvsh` dans un terminal depuis le dossier du projet. Au premier lancement, le programme crée les fichiers locaux manquants et te demande de choisir puis de confirmer les mots de passe de `root` et des comptes de test. Saisis ensuite celui du compte avec lequel tu veux te connecter. Les fichiers existants sont conservés.
 
 ```bash
 bash rvsh -connect hostroot farid
@@ -76,19 +42,9 @@ Le prompt `farid@hostroot >` indique le compte et la machine en cours.
 
 ## Mode administrateur
 
-Avant le premier lancement, prépare le mot de passe du compte administrateur virtuel. Cette commande masque la saisie et crée donnees/admin.txt avec son empreinte si le fichier est absent.
+Lance le mode administrateur et saisis le mot de passe de `root` choisi lors de la préparation.
 
 ```bash
-if [ ! -e donnees/admin.txt ]; then
-    (
-        set -e -o pipefail -o noclobber
-        umask 077
-        read -r -s -p 'Mot de passe admin de test : ' mot_de_passe
-        printf '\n'
-        [ -n "$mot_de_passe" ] || exit 1
-        printf '%s' "$mot_de_passe" | sha256sum | cut -d ' ' -f 1 > donnees/admin.txt
-    )
-fi
 bash rvsh -admin
 ```
 
