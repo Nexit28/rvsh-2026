@@ -6,7 +6,7 @@ Projet LO14 de l’Université de technologie de Troyes. `rvsh` est un programme
 Le programme utilise Bash, `awk`, les outils GNU comme `sed` et `sha256sum`, ainsi que `flock` pour la messagerie. Lance les commandes depuis la racine du projet.
 
 ```bash
-git clone --branch version-farid-vm https://github.com/Nexit28/rvsh-2026.git
+git clone https://github.com/Nexit28/rvsh-2026.git
 cd rvsh-2026
 ```
 
